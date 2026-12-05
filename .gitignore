@@ -1,0 +1,12 @@
+__pycache__/
+.venv/
+*.pyc
+bookstore.db
+bills/*.html
+.env
+tools/
+mysql-data/
+mongodb-data/
+java-service*.log
+user-service/target/
+
