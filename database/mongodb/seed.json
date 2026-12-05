@@ -1,0 +1,23 @@
+[
+ {"id":"b001","title":"The Pragmatic Programmer","author":"David Thomas","price":42.99,"rental_price":8.99,"inventory":8},
+ {"id":"b002","title":"Clean Code","author":"Robert C. Martin","price":39.99,"rental_price":7.99,"inventory":10},
+ {"id":"b003","title":"Designing Data-Intensive Applications","author":"Martin Kleppmann","price":49.99,"rental_price":9.99,"inventory":6},
+ {"id":"b004","title":"Database System Concepts","author":"Abraham Silberschatz","price":64.99,"rental_price":12.99,"inventory":7},
+ {"id":"b005","title":"Computer Networks","author":"Andrew Tanenbaum","price":59.99,"rental_price":11.99,"inventory":5},
+ {"id":"b006","title":"Introduction to Algorithms","author":"Thomas Cormen","price":89.99,"rental_price":15.99,"inventory":4},
+ {"id":"b007","title":"Python Crash Course","author":"Eric Matthes","price":34.99,"rental_price":6.99,"inventory":12},
+ {"id":"b008","title":"Fluent Python","author":"Luciano Ramalho","price":54.99,"rental_price":10.99,"inventory":5},
+ {"id":"b009","title":"Effective Java","author":"Joshua Bloch","price":47.99,"rental_price":8.99,"inventory":6},
+ {"id":"b010","title":"Artificial Intelligence: A Modern Approach","author":"Stuart Russell","price":74.99,"rental_price":14.99,"inventory":3},
+ {"id":"b011","title":"Operating System Concepts","author":"Abraham Silberschatz","price":69.99,"rental_price":13.99,"inventory":4},
+ {"id":"b012","title":"The Mythical Man-Month","author":"Frederick Brooks","price":29.99,"rental_price":5.99,"inventory":9},
+ {"id":"b013","title":"Refactoring","author":"Martin Fowler","price":44.99,"rental_price":8.99,"inventory":7},
+ {"id":"b014","title":"Head First Design Patterns","author":"Eric Freeman","price":45.99,"rental_price":8.99,"inventory":8},
+ {"id":"b015","title":"The C Programming Language","author":"Brian Kernighan","price":31.99,"rental_price":6.99,"inventory":6},
+ {"id":"b016","title":"Modern Operating Systems","author":"Andrew Tanenbaum","price":61.99,"rental_price":12.99,"inventory":3},
+ {"id":"b017","title":"Computer Organization","author":"David Patterson","price":58.99,"rental_price":10.99,"inventory":5},
+ {"id":"b018","title":"Structure and Interpretation of Computer Programs","author":"Harold Abelson","price":36.99,"rental_price":7.99,"inventory":5},
+ {"id":"b019","title":"Software Engineering","author":"Ian Sommerville","price":62.99,"rental_price":11.99,"inventory":4},
+ {"id":"b020","title":"Code Complete","author":"Steve McConnell","price":52.99,"rental_price":9.99,"inventory":8}
+]
+
