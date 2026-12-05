@@ -14,10 +14,10 @@ The MySQL database is called `bookstore`. It contains four tables.
 
 | Table | Important columns | Purpose |
 |---|---|---|
-| `users` | `id BIGINT`, `username VARCHAR(80)`, `email VARCHAR(255)`, `password_hash VARCHAR(255)`, `role ENUM`, `created_at TIMESTAMP` | Stores customer and manager accounts. |
+| `users` | `id BIGINT`, `username VARCHAR(80)`, `email VARCHAR(255)`, `password_hash VARCHAR(255)`, `role ENUM('CUSTOMER','MANAGER')`, `created_at TIMESTAMP` | Stores customer and manager accounts. |
 | `sessions` | `token VARCHAR(160)`, `user_id BIGINT`, `created_at TIMESTAMP` | Stores active bearer session tokens. |
-| `orders` | `id BIGINT`, `user_id BIGINT`, `total_amount DECIMAL(12,2)`, `payment_status ENUM`, `created_at TIMESTAMP` | Stores one checkout transaction. |
-| `order_items` | `id BIGINT`, `order_id BIGINT`, `book_id VARCHAR(64)`, `title`, `author`, `item_type`, `quantity`, `unit_price` | Stores the books in an order and preserves the price at checkout time. |
+| `orders` | `id BIGINT`, `user_id BIGINT`, `total_amount DECIMAL(12,2)`, `payment_status ENUM('Pending','Paid')`, `created_at TIMESTAMP` | Stores one checkout transaction. |
+| `order_items` | `id BIGINT`, `order_id BIGINT`, `book_id VARCHAR(64)`, `title VARCHAR(255)`, `author VARCHAR(255)`, `item_type ENUM('purchase','rental')`, `quantity INT`, `unit_price DECIMAL(12,2)` | Stores the books in an order and preserves the price at checkout time. |
 
 The primary keys are `users.id`, `orders.id`, and the auto-increment item IDs. The `sessions.token` value is the primary key for sessions. Usernames and email addresses are unique. `sessions.user_id` references `users.id`, `orders.user_id` references `users.id`, and `order_items.order_id` references `orders.id`.
 
@@ -42,7 +42,7 @@ A book document has this structure:
 
 The `id` field is the application-level book identifier. It is unique and is used by the order service when creating order items. The book seed contains 20 realistic books with different authors, prices, rental prices, and inventory values.
 
-A review document contains the book ID, user ID, username, rating, written review, and creation information. Reviews are kept in MongoDB because they belong to the catalog rather than to the relational order transaction.
+A review document has `book_id`, `user_id`, `username`, `rating` (1 through 5), and `review` (the written comment). MongoDB also adds its own `_id`. The current review route does not save a creation timestamp, so I am not listing one as a stored attribute. Reviews are kept in MongoDB because they belong to the catalog rather than to the relational order transaction. A user can write several reviews for a book; a book can have reviews from several users.
 
 MongoDB indexes are created for the book ID, title/author search, and book review lookup. Book search uses a case-insensitive title or author query. Manager book creation and editing update the MongoDB collection directly.
 
@@ -113,7 +113,68 @@ An example checkout request is:
 
 The client does not send prices. The order service reads the price from MongoDB, checks inventory, calculates the total, and saves the historical unit price in MySQL. Typical error codes are `400` for invalid input, `401` for missing or invalid tokens, `403` for an incorrect role, `404` for a missing or unauthorized resource, and `409` for duplicate records or insufficient inventory.
 
-### 2.3 Authentication and authorization
+### 2.3 JSON request and response formats
+
+The three local services use ports `8080` (Java user service), `5001` (Flask book service), and `5002` (Flask order service). The paths in the table above are appended to the appropriate service address, such as `http://127.0.0.1:5001/api/books/search?q=python`. Protected calls send `Authorization: Bearer <token>`. The IDs and prices below are examples; an actual run will have its own order IDs and dates.
+
+For `POST /api/auth/login`, the Java service expects a JSON body with a username and password and returns a token plus the user details:
+
+```json
+{"username":"alice","password":"alice123"}
+```
+
+```json
+{"token":"example-session-token","user":{"id":1,"username":"alice","role":"CUSTOMER","email":"alice@example.com"}}
+```
+
+`GET /api/auth/session` has no JSON request body and returns `{"authenticated":true}` for a valid token or `{"authenticated":false}` with HTTP 401 otherwise. `POST /api/auth/logout` also has no JSON body; it returns `{"message":"Logged out"}`.
+
+The catalog endpoints use the same book fields shown in section 1.2. For example, `GET /api/books/search?q=Clean` returns this shape:
+
+```json
+{"books":[{"id":"b002","title":"Clean Code","author":"Robert C. Martin","price":39.99,"rental_price":7.99,"inventory":10}]}
+```
+
+`GET /api/books` has the same `books` array without a search term. `GET /api/books/b002` returns one object under `book`, for example `{"book":{"id":"b002","title":"Clean Code","author":"Robert C. Martin","price":39.99,"rental_price":7.99,"inventory":10}}`. Neither GET request has a JSON body.
+
+For manager catalog changes, `POST /api/books` takes all six book fields and returns the new book under a `book` key with HTTP 201. `PUT /api/books/{id}` takes `title`, `author`, `price`, `rental_price`, and `inventory` in its JSON body; the book ID comes from the URL. The update response is `{"message":"Updated"}`. Here is a create request and an update request:
+
+```json
+{"id":"b021","title":"New Book","author":"A. Writer","price":25.00,"rental_price":5.00,"inventory":4}
+```
+
+```json
+{"title":"New Book, Second Edition","author":"A. Writer","price":27.00,"rental_price":5.50,"inventory":6}
+```
+
+For reviews, `POST /api/books/b002/reviews` takes `{"rating":5,"review":"Easy to follow."}` and returns `{"message":"Review added"}` with HTTP 201. `GET /api/books/b002/reviews` has no body and returns a `reviews` array. A stored review includes `book_id`, `user_id`, `username`, `rating`, and `review`; the service removes MongoDB's internal `_id` before sending JSON. The customer desktop app does not currently have a full review screen, even though these API routes exist.
+
+The checkout request for `POST /api/orders` is shown in section 2.2. On success, the response has `order`, `items`, and `bill_url` keys. This is a shortened example of the same structure (with one item instead of two):
+
+```json
+{
+  "order": {"id":21,"user_id":1,"total_amount":"39.99","payment_status":"Pending","created_at":"Fri, 04 Dec 2026 20:00:00 GMT"},
+  "items": [{"book_id":"b002","title":"Clean Code","author":"Robert C. Martin","item_type":"purchase","quantity":1,"unit_price":39.99}],
+  "bill_url":"/api/orders/21/bill"
+}
+```
+
+The successful checkout status is HTTP 201. The MySQL money columns are `DECIMAL`, so Flask may serialize those values as JSON strings, as in `total_amount` above. The item price is calculated by the service, not supplied by the client.
+
+The remaining order routes have these request and response structures. In this table, `...` just stands for additional fields or records:
+
+| Endpoint | JSON request body | Response structure |
+|---|---|---|
+| `GET /api/orders/me` | None | `{"orders":[...]}` with the customer's order rows (`id`, `user_id`, `total_amount`, `payment_status`, `created_at`). |
+| `GET /api/orders` | None | `{"orders":[...]}` with all order rows plus `username` and `email` for managers. |
+| `GET /api/orders/{id}` | None | `{"order":{...},"items":[...]}`; each saved item also has its own ID and order ID. |
+| `PATCH /api/orders/{id}/payment` | `{"status":"Paid"}` or `{"status":"Pending"}` | `{"message":"Payment updated"}`. |
+| `GET /api/orders/{id}/bill` | None | A printable HTML page, not JSON. |
+| `GET /api/analytics/sales` | None | `{"summary":{...},"best_sellers":[...]}`. |
+
+The analytics `summary` has `orders`, `total_sales`, `paid_revenue`, and `pending_payments`. Each `best_sellers` entry has a `title` and summed `quantity`. Error responses use an `error` key, such as `{"error":"Authentication required"}` or `{"error":"Book not found"}`. The exact error text depends on what failed.
+
+### 2.4 Authentication and authorization
 
 The login flow is:
 
@@ -200,8 +261,12 @@ The main implemented components are:
 | `common.py` | Shared SQLite/MySQL connection selection, MongoDB connection helper, bearer-token lookup, and role checking. |
 | Book Flask application | Catalog search, book lookup, manager inventory operations, and reviews. |
 | Order Flask application | Checkout, MongoDB inventory reservation, MySQL order persistence, bills, payments, and analytics. |
+| `Customer` | Main customer window. Builds the login, catalog, cart, and order-history screens and connects buttons to service calls. |
 | Customer `Worker` | Runs customer HTTP calls in a Qt thread pool. |
+| `WorkerSignals` | Sends success or failure results from a customer worker back to the GUI thread. |
+| `Manager` | Main manager window. Shows orders and inventory and opens the add/edit book and analytics dialogs. |
 | Manager `W` | Runs manager HTTP calls in a Qt thread pool. |
+| Manager `S` | Carries the manager worker's success or failure signal back to the window. |
 | `init_mongodb.py` | Seeds 20 books and creates MongoDB indexes. |
 | `test-production.py` | Exercises the production Java/MySQL/MongoDB workflow. |
 
@@ -277,4 +342,4 @@ Docker was not used because it is not required by the professor's actual assignm
 
 ## Conclusion
 
-The project now demonstrates the required database technologies and the main customer and manager workflows. MySQL handles the relational user and order data, MongoDB handles catalog data, and the services communicate through REST and bearer session tokens. The system was tested with both the offline fallback and the actual portable MySQL/MongoDB production path. The remaining submission work is mainly recording the user-acceptance video, including the final YouTube link, and accurately describing any optional features that were not demonstrated.
+The project now demonstrates the required database technologies and the main customer and manager workflows. MySQL handles the relational user and order data, MongoDB handles catalog data, and the services communicate through REST and bearer session tokens. The system was tested with both the offline fallback and the actual portable MySQL/MongoDB production path. The videos are separate from this report; the report is meant to explain what was built and what the tests showed.
